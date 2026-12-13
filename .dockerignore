@@ -1,0 +1,9 @@
+node_modules
+dist
+android
+.git
+*.apk
+.env
+.env.*
+public/samples
+**/pb_data

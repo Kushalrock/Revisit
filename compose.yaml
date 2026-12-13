@@ -1,0 +1,14 @@
+services:
+  revisit:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REVISIT_PORT:-8090}:8090"
+    environment:
+      REVISIT_REGISTRATION: "${REVISIT_REGISTRATION:-closed}"
+      REVISIT_INVITE_CODE: "${REVISIT_INVITE_CODE:-}"
+    volumes:
+      - revisit-data:/data
+
+volumes:
+  revisit-data:
