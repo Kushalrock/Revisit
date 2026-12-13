@@ -33,7 +33,7 @@ Set-Location android
 
 The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. It is debug-signed for sideloading. Use Android Studio or `adb install -r app-debug.apk` to install it. For a store release, build with your own release signing credentials. Android accepts ZIP files in its file picker and file sharing menu.
 
-GitHub Actions runs the **Android APK** workflow. It builds the web assets used by Capacitor and uploads a debug APK as the **Revisit-Android-debug** artifact. To download it, open a successful **Android APK** run and look under **Artifacts**.
+GitHub Actions builds a debug APK for routine checks. To make a signed build, run **Android APK** from `main` with the release option enabled. Download the resulting APK from that run's **Artifacts** section. See the [Android signing guide](docs/android-signing.md) for setup and installation.
 
 ## Self-host with Docker
 
@@ -66,9 +66,7 @@ In **You → Account profile**, edit your display name, email address, or passwo
 - **Review.** FSRS calculates due items from review history. The Revisit list keeps missed or partly recalled items until answered correctly twice. You can adjust a subtopic’s mastery after a session.
 - **Data.** Export or restore a local backup from You. Backups contain the selected library and progress. Account passwords and tokens are outside the backup.
 
-The manifest contract is `src/study-pack.schema.json`. ZIP integrity, exhibit links, and feedback links are also checked in `src/packs.mjs`. Keep stable pack and item IDs when publishing a revision that assesses the same material.
-
-A collection ZIP contains existing individual pack ZIPs with an optional root `collection.json`. Format version 1 uses `title`, `project` and `packs` with one `{ "path": "packs/example.zip", "subject": "Subject name" }` entry per topic. For a ZIP of individual pack ZIPs without a collection manifest, Revisit uses the project and subjects in the individual manifests.
+The [study pack authoring guide](docs/study-packs.md) explains how to create and test packs and collection ZIPs. Start with the [sample manifest](examples/average-speed/manifest.json) or use the [JSON Schema](src/study-pack.schema.json) in your editor.
 
 ## Contributing and licensing
 

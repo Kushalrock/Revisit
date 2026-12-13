@@ -1,0 +1,51 @@
+{
+  "format_version": 1,
+  "pack_id": "average-speed",
+  "revision": 1,
+  "title": "Average speed",
+  "subject": "Motion",
+  "project": "Everyday Physics",
+  "order": 1,
+  "subtopics": [
+    {
+      "id": "combine-legs",
+      "title": "Combine two travel legs",
+      "blocks": [
+        {"id": "distance-over-time", "type": "text", "text": "Add the distances and elapsed times across the whole trip. Divide total distance by total time in consistent units."},
+        {"id": "speed-formula", "type": "equation", "label": "Average speed", "latex": "v_{\\text{avg}}=\\frac{d_{\\text{total}}}{t_{\\text{total}}}"},
+        {"id": "unequal-times", "type": "pitfall", "text": "The arithmetic mean of the leg speeds works when the legs take equal time. Otherwise weight each leg by its duration."},
+        {"id": "loop-data", "type": "table", "caption": "Two segments of an afternoon walk", "columns": ["Leg", "Distance (km)", "Time (minutes)"], "rows": [["Out", 2, 15], ["Back", 2, 22.5]]},
+        {"id": "elapsed-time", "type": "worked_example", "prompt": "A walker covers 3 km in 30 minutes, then stops for 15 minutes. Find the average speed for the whole 45 minutes.", "steps": ["Total distance is 3 km.", "Total elapsed time is 45 minutes, or 0.75 hours.", "Divide 3 km by 0.75 hours."], "result": "The average speed is 4 km/h.", "origin": "original"}
+      ]
+    }
+  ],
+  "recall": [
+    {"id": "average-speed-recall", "subtopic_id": "combine-legs", "feedback_block_id": "distance-over-time", "prompt": "Which totals determine average speed over a trip?", "answer": "Total distance and total elapsed time."}
+  ],
+  "questions": [
+    {"id": "twenty-minute-walk", "subtopic_id": "combine-legs", "feedback_block_id": "speed-formula", "prompt": "Find the average speed in km/h if 3 km takes 20 minutes.", "answer": 9, "tolerance": 0.01, "unit": "km/h"}
+  ],
+  "vignettes": [
+    {
+      "id": "afternoon-loop",
+      "title": "An afternoon walk",
+      "setup": "Use the two distances and elapsed times in the exhibit to calculate the average speed for the whole walk.",
+      "origin": "original",
+      "exhibit_ids": ["loop-data"],
+      "questions": [
+        {
+          "id": "whole-loop-speed",
+          "subtopic_id": "combine-legs",
+          "feedback_block_id": "unequal-times",
+          "prompt": "What is the average speed for the whole walk?",
+          "correct_option_id": "six-point-four",
+          "options": [
+            {"id": "six-point-four", "text": "6.4 km/h", "rationale": "Divide 4 km by 37.5 minutes, which is 0.625 hours."},
+            {"id": "six-point-seven", "text": "About 6.7 km/h", "rationale": "The arithmetic mean gives both leg speeds equal weight even though the legs take different amounts of time."},
+            {"id": "eight", "text": "8 km/h", "rationale": "This is the outward leg's speed. Include the return leg's distance and elapsed time."}
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+name: Build Android APK
+description: Set up the toolchain and assemble a Revisit APK
+inputs:
+  variant:
+    description: Android Gradle variant, either debug or release
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '22'
+        cache: npm
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      with:
+        packages: 'platform-tools platforms;android-35 build-tools;34.0.0 build-tools;35.0.0'
+    - name: Install dependencies
+      shell: bash
+      run: npm ci
+    - name: Build and sync Capacitor assets
+      shell: bash
+      run: npm run android:sync
+    - name: Assemble Android APK
+      shell: bash
+      working-directory: android
+      env:
+        BUILD_VARIANT: ${{ inputs.variant }}
+      run: ./gradlew ":app:assemble${BUILD_VARIANT^}" --no-daemon

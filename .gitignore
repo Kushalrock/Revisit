@@ -15,9 +15,14 @@ local.properties
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.idsig
+*.dpapi.txt
 *.pem
 *.key
 *.zip
 *.study-pack
 revisit-backup-*.json
 public/samples/
+signed/
