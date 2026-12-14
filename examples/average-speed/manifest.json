@@ -14,8 +14,8 @@
         {"id": "distance-over-time", "type": "text", "text": "Add the distances and elapsed times across the whole trip. Divide total distance by total time in consistent units."},
         {"id": "speed-formula", "type": "equation", "label": "Average speed", "latex": "v_{\\text{avg}}=\\frac{d_{\\text{total}}}{t_{\\text{total}}}"},
         {"id": "unequal-times", "type": "pitfall", "text": "The arithmetic mean of the leg speeds works when the legs take equal time. Otherwise weight each leg by its duration."},
-        {"id": "loop-data", "type": "table", "caption": "Two segments of an afternoon walk", "columns": ["Leg", "Distance (km)", "Time (minutes)"], "rows": [["Out", 2, 15], ["Back", 2, 22.5]]},
-        {"id": "elapsed-time", "type": "worked_example", "prompt": "A walker covers 3 km in 30 minutes, then stops for 15 minutes. Find the average speed for the whole 45 minutes.", "steps": ["Total distance is 3 km.", "Total elapsed time is 45 minutes, or 0.75 hours.", "Divide 3 km by 0.75 hours."], "result": "The average speed is 4 km/h.", "origin": "original"}
+        {"id": "elapsed-time", "type": "worked_example", "prompt": "A walker covers 3 km in 30 minutes, then stops for 15 minutes. Find the average speed for the whole 45 minutes.", "steps": ["Total distance is 3 km.", "Total elapsed time is 45 minutes, or 0.75 hours.", "Divide 3 km by 0.75 hours."], "result": "The average speed is 4 km/h.", "origin": "original"},
+        {"id": "loop-data", "type": "table", "caption": "Two segments of an afternoon walk", "columns": ["Leg", "Distance (km)", "Time (minutes)"], "rows": [["Out", 2, 15], ["Back", 2, 22.5]]}
       ]
     }
   ],

@@ -1,24 +1,54 @@
-# Revisit
+<p align="center"><img src="public/brand/icon-large.png" alt="" width="64"></p>
 
-Revisit is an offline-first revision app for Web and Android. Organize study packs into projects and subjects, then revise each subtopic with explanations, worked examples, recall, and questions. Start with a library on your device, or connect to a self-hosted Revisit server for sync and sharing.
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/brand/wordmark-dark.svg">
+    <img alt="Revisit" src="public/brand/wordmark-light.svg" width="190">
+  </picture>
+</h1>
 
-## Use Revisit
+<p align="center">An offline-first study app for Android and the web.</p>
 
-1. Download and install the signed APK from the [latest GitHub release](https://github.com/Kushalrock/Revisit/releases/latest).
-2. Choose **On this device** to study offline without an account. If you have a Revisit server, choose **Connect a server** and enter its HTTPS address to sync and share collections.
-3. Import a study pack or collection ZIP from **Library** or the Android share menu.
+<p align="center">
+  <a href="https://github.com/Kushalrock/Revisit/releases/latest"><strong>Download for Android</strong></a>
+  · <a href="#run-your-own-server">Self-host Revisit</a>
+  · <a href="docs/study-packs.md">Make a study pack</a>
+</p>
 
-If you're switching from an earlier debug APK, sync your library or verify a backup before uninstalling it.
+Open a subtopic, work through an explanation and a step-by-step example, then see what you can recall or answer. Revisit organizes study packs into **projects → subjects → topics → subtopics**, so you can pick up exactly where you left off.
 
-## Self-host with Docker
+<p align="center">
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Revisit Home showing the next study session and its stages" width="235"></a>
+  <a href="docs/screenshots/worked-example.png"><img src="docs/screenshots/worked-example.png" alt="A worked example with two revealed steps and a bookmark control" width="235"></a>
+  <a href="docs/screenshots/search.png"><img src="docs/screenshots/search.png" alt="Library search with actions to open a matching explanation, example, or quiz" width="235"></a>
+</p>
 
-To use Revisit in a browser, open the address of a running Revisit server. You can run the Web app and sync service on your own server with Docker. From the repository directory:
+## Get started
+
+1. Install the signed APK from the [latest Android release](https://github.com/Kushalrock/Revisit/releases/latest), or open your Revisit server address in a browser.
+2. Choose **On this device** to study without an account. Choose **Connect a server** if you have a Revisit account and want to sync across devices.
+3. Import a study pack or collection ZIP, or try the built-in sample. You can add more packs from **Library** or the Android share menu.
+
+## How studying works
+
+- **Review a subtopic.** Read explanations with formulas and charts, reveal worked steps as you go, and check your recall. Packs can include case studies with linked exhibits and questions.
+- **Practice across topics.** Shuffle recall prompts, take a quiz, or return to missed questions in **Practice → Revisit list**.
+- **Find and save what matters.** Search installed packs offline. Bookmark a formula, chart, or worked step under **Library → My projects → Saved for later**. Bookmarks stay on the device where you saved them.
+- **Build a routine on Android.** Choose a time and days under **You → Reminders**. Adjust study haptics in **You → Haptic feedback**.
+
+## Run your own server
+
+The Revisit server hosts the web app and handles account sync and shared collections. Run Docker Compose from the repository directory.
 
 ```sh
 docker compose up --build -d
 ```
 
-The Web app and API are on `http://127.0.0.1:8090` by default, using a persistent Docker volume. Visit `http://127.0.0.1:8090/_/` through the installer link in `docker compose logs revisit` to create the PocketBase admin. In the dashboard, add a record with an email and password to the `users` collection. To use it from another device, put the service behind your HTTPS reverse proxy and enter its HTTPS origin in Revisit. For example, on a server where Caddy runs on the host:
+1. Open the PocketBase setup link shown by `docker compose logs revisit`. The dashboard is at `http://127.0.0.1:8090/_/`.
+2. In the dashboard, create a record in the `users` collection for each person who should have access. Registration is closed by default.
+3. Put Revisit behind an HTTPS reverse proxy for access from other devices. Then enter that HTTPS address under **You → Storage and sync** in the Android app, or open it in a browser.
+
+If Caddy runs on the Docker host, this site block forwards requests to Revisit.
 
 ```caddy
 study.example.com {
@@ -26,25 +56,16 @@ study.example.com {
 }
 ```
 
-Set `REVISIT_REGISTRATION=open` in a local Compose `.env` to enable self-registration, or set it to `invite` with `REVISIT_INVITE_CODE` of at least 20 characters to require a shared server invite. The default is `closed`. For a local Android emulator, use `adb reverse tcp:8090 tcp:8090` and enter `http://127.0.0.1:8090` in the app. Configure PocketBase email delivery if you want its standard email-based account recovery.
+Docker stores the server database in the `revisit-data` volume. You can set `REVISIT_REGISTRATION=open` in Compose’s `.env` for self-registration, or use `invite` with a `REVISIT_INVITE_CODE` of at least 20 characters. Configure PocketBase email delivery for email-based account recovery.
 
-Each signed-in account gets a separate cached library on the device. Importing, reading and answering questions work offline after the app is installed or the web client has loaded and cached its assets. In server mode, private study data syncs to your account and is accessible only to that account through Revisit. A server administrator controls the host and its database.
+Server mode caches your library on each device. You can still study and log answers offline. Choose **Private** or **Public on this server** when importing a collection. A public import shares the selected material and your display name with members of that server. Your review history stays private. Manage your connection, profile, and backups from **You**.
 
-Choose **Private** or **Public on this server** when importing a collection ZIP. A public import is installed immediately on the device and queued for publication on the next successful sync. Its selected packs and display name appear to signed-in members of that server. Review history stays private. You can cancel a queued publication or unpublish a shared collection. Already installed copies belong to their recipients.
+## Make a study pack
 
-In **You → Account profile**, edit your display name, email address, or password. Email and password changes require your current password and sign out other sessions. Changing the sign-in address clears its verification status.
+A study pack is a ZIP with a JSON manifest and any bundled images. It can contain one topic with multiple subtopics, LaTeX formulas, tables, worked steps, recall prompts, and vignette questions. A collection ZIP can group several packs into one import.
 
-## Study workflow
+Start with the [study pack authoring guide](docs/study-packs.md), [sample manifest](examples/average-speed/manifest.json), or [JSON Schema](src/study-pack.schema.json).
 
-- **Library.** Create projects and subjects, import packs, and move topics without losing progress. The importer validates ZIP entries and content references, previews revisions, and tracks study history by stable item ID.
-- **Collection ZIPs.** Import a whole subject or project from one ZIP. Export from a project or subject in Library, or download a server collection from Shared collections. All ZIP files contain study material only. Installed revisions and their progress are kept when they are already current.
-- **Focus.** Read, reveal steps, try recall, and apply the idea. The stage strip reflects the material available. Choose Study in order to continue through a pack.
-- **Practice.** Shuffle recall and questions, run a test with immediate or deferred feedback, and optionally time questions. Vignette questions stay together. Results link to explanations and group test scores by subtopic.
-- **Review.** FSRS calculates due items from review history. The Revisit list keeps missed or partly recalled items until answered correctly twice. You can adjust a subtopic’s mastery after a session.
-- **Data.** Export or restore a local backup from You. Backups contain the selected library and progress. Account passwords and tokens are outside the backup.
-
-The [study pack authoring guide](docs/study-packs.md) explains how to create and test packs and collection ZIPs. Start with the [sample manifest](examples/average-speed/manifest.json) or use the [JSON Schema](src/study-pack.schema.json) in your editor.
-
-## Contributing and licensing
+## Contributing
 
 See [Contributing](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md), and the [Security policy](SECURITY.md). Revisit is licensed under the [GNU General Public License v3.0 only](LICENSE). [Third-party notices](THIRD_PARTY_NOTICES.md) cover bundled fonts and dependencies. Study materials have their own terms.

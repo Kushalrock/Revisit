@@ -32,6 +32,9 @@ export type Result = {
   kind: 'recall' | 'question'; rating: Rating;
 };
 export type Ref = { packId: string; subtopicId: string };
+export type Bookmark = Ref & { id: string; revision: number; blockId: string; step?: number; savedAt: number };
+export const bookmarkId = (packId: string, revision: number, blockId: string, step?: number) =>
+  `${packId}/${revision}/${blockId}/${step ?? 'block'}`;
 export type Phase = 'Explain' | 'Example' | 'Recall' | 'Question';
 export type Step = ({ phase: 'Explain' | 'Example'; ids: string[] }
   | { phase: 'Recall' | 'Question'; id: string }) & { packId?: string; revision?: number; subtopicId?: string };

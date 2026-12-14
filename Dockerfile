@@ -6,6 +6,7 @@ COPY index.html tsconfig.json ./
 COPY src ./src
 COPY public ./public
 COPY scripts ./scripts
+COPY examples/average-speed/manifest.json ./examples/average-speed/manifest.json
 RUN npm run build
 
 FROM alpine:3.22 AS pocketbase

@@ -1,25 +1,28 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { ArrowLeft, ArrowRight, BookOpen, Check, ChevronRight, Cloud, Download, FileText, House, LibraryBig, Minus, MoreHorizontal, Plus, Shuffle, Smartphone, SquareCheckBig, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bell, BookOpen, Bookmark as BookmarkIcon, Check, ChevronRight, Cloud, Download, FileText, House, LibraryBig, Minus, MoreHorizontal, Plus, Search, Shuffle, Smartphone, SquareCheckBig, UserRound, X } from 'lucide-react';
 import { Study, StageStrip, LessonBlock } from './Study';
-import { install, installPacks, library, pinnedTopic, preferences, saveProject, saveSession, saveSettings } from './db';
-import { allQuestions, answerKey, findBlock, scheduledReviews, reviewQueue, stepsFor, type CollectionEntry, type Project, type Rating, type Ref, type Result, type Session, type Step, type StudyCollection, type StudyPack, type TestOptions, type Topic } from './model';
+import { completeSetup, install, installPacks, library, pinnedTopic, preferences, saveProject, saveSession, saveSettings, storeBookmark } from './db';
+import { allQuestions, answerKey, bookmarkId, findBlock, scheduledReviews, reviewQueue, stepsFor, type Block, type Bookmark, type CollectionEntry, type Project, type Rating, type Ref, type Result, type Session, type Step, type StudyCollection, type StudyPack, type TestOptions, type Topic } from './model';
 import { createCollectionZip, readStudyArchive } from './packs.mjs';
 import { levels, mastery, MasteryBar, MasteryChip } from './design';
-import { ServerSettings } from './ServerSettings';
+import { ServerConnection, ServerSettings } from './ServerSettings';
 import { AccountProfile } from './AccountProfile';
 import { Collections } from './Collections';
 import { useCloud } from './useCloud';
 import { activeWorkspace, applyRecords, placePack, removePublication, savePublication, snapshot } from './db';
 import { verifyRecord, type Account } from './cloud';
 import { PracticeSetup } from './PracticeSetup';
+import { StudyLibrary } from './StudyLibrary';
+import { haptic, nativeStudyAvailable, ReminderSettings } from './StudySettings';
+import sampleManifest from '../examples/average-speed/manifest.json';
 import './styles.css';
 
 const tabs = [{ label: 'Home', icon: House }, { label: 'Library', icon: LibraryBig }, { label: 'Practice', icon: Shuffle }, { label: 'You', icon: UserRound }] as const;
 type Tab = typeof tabs[number]['label'];
 type Data = Awaited<ReturnType<typeof library>>;
-const initial: Data = { projects: [], topics: [], revisions: new Map(), events: [], publications: [], session: null, settings: preferences };
+const initial: Data = { projects: [], topics: [], revisions: new Map(), events: [], publications: [], bookmarks: [], session: null, settings: preferences };
 const phaseNames = (topic: Topic, id: string) => {
   const section = topic.manifest.subtopics.find(item => item.id === id);
   return section ? [...new Set(stepsFor(topic.manifest, section).map(step => step.phase))] : [];
@@ -89,7 +92,12 @@ function App() {
   const [newProject, setNewProject] = useState(false);
   const [newSubject, setNewSubject] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [onboardingConnect, setOnboardingConnect] = useState(false);
+  const [guide, setGuide] = useState<'choice' | 'server' | 'ready' | 'done'>();
+  const [openStorage, setOpenStorage] = useState(false);
+  const [openReminders, setOpenReminders] = useState(false);
+  const [reminderPrompt, setReminderPrompt] = useState(false);
+  const [studyLibrary, setStudyLibrary] = useState<'search' | 'saved'>();
+  const [bookmarkNote, setBookmarkNote] = useState<{ bookmark: Bookmark; saved: boolean }>();
   const [openStudy, setOpenStudy] = useState(false);
   const [completed, setCompleted] = useState<Session>();
   const [practiceSetup, setPracticeSetup] = useState<{ mode: 'shuffle' | 'test'; scope?: string }>();
@@ -109,6 +117,11 @@ function App() {
     document.documentElement.style.setProperty('--reading-size', `${data.settings.textSize}px`);
   }, [data.settings]);
   useEffect(() => { window.scrollTo(0, 0); }, [tab, openStudy, completed, data.session?.index, projectId, packId]);
+  useEffect(() => {
+    if (!bookmarkNote) return;
+    const timeout = setTimeout(() => setBookmarkNote(undefined), 6500);
+    return () => clearTimeout(timeout);
+  }, [bookmarkNote]);
   async function run(action: () => Promise<void>) {
     if (lock.current) return;
     lock.current = true;
@@ -119,7 +132,28 @@ function App() {
     catch (error) { setError(message(error)); }
     finally { lock.current = false; setWorking(false); }
   }
-  function navigate(next: Tab) { setTab(next); setCompleted(undefined); setNote(''); setShowRevisit(false); }
+  function navigate(next: Tab) {
+    setTab(next); setCompleted(undefined); setNote(''); setShowRevisit(false);
+    setOpenStorage(false); setOpenReminders(false); setReminderPrompt(false); setBookmarkNote(undefined);
+  }
+  const setup = guide ?? (loaded && !cloud.account && !data.settings.setupComplete && !data.projects.length && !data.topics.length ? 'choice' : 'done');
+  function changeBookmark(bookmark: Bookmark, saved: boolean) {
+    if (working) return;
+    void run(async () => { await storeBookmark(bookmark, saved); setBookmarkNote({ bookmark, saved }); });
+  }
+  function bookmarkFor(pack: StudyPack, block: Block) {
+    const { pack_id: packId, revision, subtopics } = pack.manifest;
+    return {
+      saved: (step?: number) => data.bookmarks.some(mark => mark.id === bookmarkId(packId, revision, block.id, step)),
+      toggle: (step?: number) => {
+        const subtopic = subtopics.find(section => section.blocks.some(item => item.id === block.id));
+        if (!subtopic) return;
+        const id = bookmarkId(packId, revision, block.id, step);
+        const existing = data.bookmarks.find(mark => mark.id === id);
+        changeBookmark(existing ?? { id, packId, revision, subtopicId: subtopic.id, blockId: block.id, step, savedAt: Date.now() }, !existing);
+      },
+    };
+  }
   const selectedProject = data.projects.find(project => project.id === projectId);
   const selectedTopic = data.topics.find(topic => topic.id === packId);
   const active = data.session;
@@ -222,17 +256,28 @@ function App() {
   }, []);
   function connect(account: Account, copy: boolean) {
     setOpenStudy(false); setCompleted(undefined); setProjectId(''); setPackId(''); setHomeScope('');
+    setStudyLibrary(undefined); setBookmarkNote(undefined);
     return cloud.connect(account, copy);
   }
   async function disconnect(keepCopy: boolean) {
     if (keepCopy) await applyRecords((await snapshot()).filter(item => item.key !== 'sessions/active'), 'revisit-study', true);
+    await completeSetup('revisit-study');
     setOpenStudy(false); setCompleted(undefined); setProjectId(''); setPackId(''); setHomeScope('');
+    setStudyLibrary(undefined); setBookmarkNote(undefined); setGuide('done');
     cloud.disconnect();
   }
-  function finishSetup(connectServer = false) {
+  function finishSetup(withSample = false) {
     void run(async () => {
-      await saveSettings({ ...data.settings, setupComplete: true });
-      if (connectServer) { setOnboardingConnect(true); setTab('You'); }
+      if (withSample) {
+        const pack: StudyPack = { manifest: sampleManifest as StudyPack['manifest'], assets: {} };
+        const title = pack.manifest.project!;
+        const project = data.projects.find(item => item.title === title) ?? { id: crypto.randomUUID(), title };
+        await install(pack, project, pack.manifest.subject);
+        openTopic({ ...pack, id: pack.manifest.pack_id, projectId: project.id, subject: pack.manifest.subject,
+          revision: pack.manifest.revision, practice: true, addedAt: Date.now() });
+      }
+      await completeSetup();
+      setGuide('done');
     });
   }
   function exportBackup() {
@@ -263,6 +308,7 @@ function App() {
       const project = data.projects.find(item => item.title.toLocaleLowerCase() === title.toLocaleLowerCase())
         ?? { id: crypto.randomUUID(), title };
       await install(pending, project, subject.trim() || 'General');
+      if (setup !== 'done') { await completeSetup(); setGuide('done'); }
       setPending(undefined); setProjectId(project.id); setPackId(pending.manifest.pack_id); setLibraryScope('projects'); setTab('Library');
       setNote(currentRevision ? 'Revision installed. Existing study history is preserved.' : 'Study pack added to your library.');
     });
@@ -281,6 +327,7 @@ function App() {
           `packs/${pack.manifest.pack_id}/${Math.max(pack.manifest.revision, installed?.revision ?? 0)}`),
       } : undefined;
       await installPacks(collectionChanges, project, true, publication);
+      if (setup !== 'done') { await completeSetup(); setGuide('done'); }
       setPendingCollection(undefined);
       setProjectId(collectionAdds ? project.id : collectionPreview.find(entry => entry.installed)?.installed?.projectId ?? '');
       setPackId(''); setLibraryScope('projects'); setTab('Library');
@@ -297,7 +344,7 @@ function App() {
   }
   function begin(topic: Topic, subtopicId: string, longer = false, queue: Ref[] = [], mode: Session['mode'] = 'focus', itemId?: string, vignetteId?: string) {
     const section = topic.manifest.subtopics.find(item => item.id === subtopicId);
-    if (!section) return;
+    if (!section) return false;
     let steps = stepsFor(topic.manifest, section, longer);
     if (mode === 'shuffle') {
       const cards = [...(topic.manifest.recall ?? [])].map(item => ({ phase: 'Recall' as const, id: item.id }));
@@ -313,18 +360,22 @@ function App() {
       const question = allQuestions(topic.manifest).find(({ question }) => question.id === itemId);
       steps = [{ phase: question ? 'Question' : 'Recall', id: itemId }];
     }
-    if (!steps.length) { setNote('This topic has no material for that study mode.'); return; }
-    if (active && !openStudy && !window.confirm('Start a new session? Your previous answers will stay in your history.')) return;
+    if (!steps.length) { setNote('This topic has no material for that study mode.'); return false; }
+    if (lock.current || (active && !openStudy && !window.confirm('Start a new session? Your previous answers will stay in your history.'))) return false;
     void run(async () => {
       await saveSession({ id: crypto.randomUUID(), packId: topic.id, revision: topic.revision, subtopicId,
         index: 0, steps, answers: {}, results: [], longer, mode, queue });
-      setCompleted(undefined); setOpenStudy(true);
+      setCompleted(undefined); setReminderPrompt(false); setOpenStudy(true);
     });
+    return true;
   }
   function rate(itemId: string, subtopicId: string, kind: Result['kind'], rating: Rating, answer: string) {
     if (!active || !activeStep || !activeTopic || active.answers[answerKey(activeStep)] !== undefined) return;
     const result: Result = { id: crypto.randomUUID(), at: Date.now(), packId: activeTopic.id, subtopicId, itemId, kind, rating };
-    void run(() => saveSession({ ...active, answers: { ...active.answers, [answerKey(activeStep)]: answer }, results: [...active.results, result.id] }, result));
+    void run(async () => {
+      await saveSession({ ...active, answers: { ...active.answers, [answerKey(activeStep)]: answer }, results: [...active.results, result.id] }, result);
+      haptic(data.settings.haptics, 'acknowledge');
+    });
   }
   function next() {
     if (!active) return;
@@ -332,6 +383,11 @@ function App() {
       if (active.index + 1 < active.steps.length) { await saveSession({ ...active, index: active.index + 1,
         deadline: active.testOptions?.seconds ? Date.now() + active.testOptions.seconds * 1000 : undefined }); return; }
       await saveSession(null); setCompleted(active); setOpenStudy(false);
+      haptic(data.settings.haptics, 'complete');
+      if (nativeStudyAvailable && !data.settings.reminderPromptSeen) {
+        setReminderPrompt(true);
+        await saveSettings({ ...data.settings, reminderPromptSeen: true });
+      }
     });
   }
   function openTopic(topic: Topic) { setProjectId(topic.projectId); setPackId(topic.id); setLibraryScope('projects'); navigate('Library'); }
@@ -438,18 +494,42 @@ function App() {
       <span className="pill revisit">{item.rating === 'partly' ? 'Partly' : 'Missed'}</span><ChevronRight size={16}/>
     </button>;
   });
+  const errorToast = error && <div className="toast error" role="alert">{error}<button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={19}/></button></div>;
+  const bookmarkToast = bookmarkNote && <div className="toast bookmark-toast" role="status">
+    <span>{bookmarkNote.saved ? 'Saved for later' : 'Bookmark removed'}</span>
+    <button className="plain" onClick={() => changeBookmark(bookmarkNote.bookmark, !bookmarkNote.saved)}>Undo</button></div>;
   return <>
-    {error && <div className="toast error" role="alert">{error}<button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={19}/></button></div>}
+    {!studyLibrary && (errorToast || bookmarkToast)}
     {note && !openStudy && <div className="toast" role="status">{note}<button className="icon-button" aria-label="Dismiss notification" onClick={() => setNote('')}><X size={19}/></button></div>}
-    {loaded && !cloud.account && !data.settings.setupComplete && !data.projects.length && !data.topics.length
+    {setup !== 'done'
       ? <main className="page onboarding"><span className="brand-word"><img className="light-logo" src="/brand/wordmark-light.svg" alt="Revisit"/><img className="dark-logo" src="/brand/wordmark-dark.svg" alt="Revisit"/></span>
+        {setup === 'choice' ? <>
         <h1>Where your data lives</h1><p className="muted">Choose where to save your packs and study progress.</p>
-        <button className="surface mode-choice" disabled={working} onClick={() => finishSetup()}><span className="sage-icon"><Smartphone size={22}/></span>
+        <button className="surface mode-choice" disabled={working} onClick={() => setGuide('ready')}><span className="sage-icon"><Smartphone size={22}/></span>
           <span><strong>On this device</strong><small>Study offline. No account needed.</small></span><ChevronRight size={18}/></button>
-        <button className="surface mode-choice" disabled={working} onClick={() => finishSetup(true)}><span className="sage-icon"><Cloud size={22}/></span>
-          <span><strong>Connect a server</strong><small>Sync across devices and share packs.</small></span><ChevronRight size={18}/></button>
+        <button className="surface mode-choice" disabled={working} onClick={() => setGuide('server')}><span className="sage-icon"><Cloud size={22}/></span>
+          <span><strong>Connect a server</strong><small>Sync across devices and share collections.</small></span><ChevronRight size={18}/></button></>
+        : setup === 'server' ? <>
+          <h1>Connect to Revisit</h1><p className="muted">Enter your Revisit server address. The server controls who can create an account.</p>
+          <ServerConnection account={null} address={location.protocol === 'https:' ? location.origin : undefined}
+            onConnect={async (account, copy) => {
+              await completeSetup();
+              await connect(account, copy); setGuide('ready');
+            }} onCancel={() => setGuide('choice')}/>
+        </> : <>
+          <h1>{data.topics.length ? 'Your library is ready' : 'Start with a study pack'}</h1>
+          <p className="muted">{data.topics.length ? 'Open an existing topic or add a ZIP to your library.'
+            : 'Import a Revisit ZIP with your own material, or try a short sample covering explanation, a worked example, recall, and a quiz.'}</p>
+          <div className="onboarding-actions">
+            <button className="primary wide" disabled={working} onClick={() => data.topics.length ? finishSetup() : file.current?.click()}>
+              {data.topics.length ? 'Continue to Revisit' : 'Import a ZIP'}<ArrowRight size={18}/></button>
+            {data.topics.length ? <button className="outline wide" onClick={() => file.current?.click()}>Import a ZIP</button>
+              : <><button className="outline wide" disabled={working} onClick={() => finishSetup(true)}>Try the sample pack</button>
+                <button className="plain" disabled={working} onClick={() => finishSetup()}>Skip for now</button></>}
+          </div>
+        </>}
       </main>
-      : openStudy && active && activeTopic ? <Study key={`${active.id}/${active.index}`} session={active} pack={activeTopic} onLeave={() => setOpenStudy(false)} onNext={next} onRate={rate} saving={working}/> :
+      : openStudy && active && activeTopic ? <Study key={`${active.id}/${active.index}`} session={active} pack={activeTopic} onLeave={() => setOpenStudy(false)} onNext={next} onRate={rate} saving={working} bookmarkFor={bookmarkFor}/> :
       completed ? <main className="summary page"><button className="icon-button screen-close" aria-label="Close summary" onClick={() => navigate('Home')}><X size={21}/></button>
         <p className="kicker">Session complete</p><h1>{completed.mode === 'focus' && finishedSection ? finishedSection.short_title ?? finishedSection.title : completed.mode === 'test' ? 'Test results' : 'Shuffle results'}</h1>
         <p className="muted">{completed.mode === 'test' && justFinished?.length
@@ -471,6 +551,10 @@ function App() {
           <div className="segmented"><button aria-label="Lower mastery" disabled={working || getMastery(finishedPack, finishedSection.id) === 'New'} onClick={() => overrideMastery(finishedPack, finishedSection.id, -1)}><Minus size={16}/></button>
             <MasteryChip level={getMastery(finishedPack, finishedSection.id)}/><button aria-label="Raise mastery" disabled={working || getMastery(finishedPack, finishedSection.id) === 'Mastered'} onClick={() => overrideMastery(finishedPack, finishedSection.id, 1)}><Plus size={16}/></button></div></div>}
         {completed.queue?.[0] && (() => { const [first, ...rest] = completed.queue; const topic = data.topics.find(topic => topic.id === first.packId); return topic && <button className="primary wide" onClick={() => begin(topic, first.subtopicId, false, rest)}>Next subtopic <ArrowRight size={18}/></button>; })()}
+        {reminderPrompt && <section className="reminder-prompt surface"><Bell size={19}/><div><h2>Make time to revisit</h2>
+          <p className="muted">Choose when you’d like an optional study reminder.</p>
+          <div className="server-actions"><button className="outline" onClick={() => { navigate('You'); setOpenReminders(true); }}>Set a reminder</button>
+            <button className="plain" onClick={() => setReminderPrompt(false)}>Skip</button></div></div></section>}
         <button className="outline wide" onClick={() => navigate('Home')}>Back to Home</button>
       </main> :
       <div className="shell">
@@ -527,6 +611,7 @@ function App() {
           {tab === 'Library' && <>
             <header className={`top library-top ${selectedTopic ? 'topic-head' : ''}`}>{selectedProject && <button className="icon-button" aria-label="Back" onClick={() => packId ? setPackId('') : setProjectId('')}><ArrowLeft size={20}/></button>}
               <h1>{selectedTopic ? <span className="sr-only">Topic</span> : selectedProject?.title ?? 'Library'}</h1>
+              <button className="icon-button library-search-button" aria-label="Search study packs" onClick={() => setStudyLibrary('search')}><Search size={21}/></button>
               {selectedTopic ? <button className="icon-button" aria-label="Topic options" onClick={() => setMoving(true)}><MoreHorizontal size={21}/></button>
                 : <button className="primary icon-button add-pack" aria-label="Import a pack" onClick={() => file.current?.click()}><Plus size={20}/></button>}</header>
             {selectedProject ? <div className={`library-layout ${selectedTopic ? 'topic-open' : ''}`}>{projectTopics}{topicDetail}</div>
@@ -534,7 +619,7 @@ function App() {
                 <button aria-pressed={libraryScope === 'projects'} onClick={() => setLibraryScope('projects')}>My projects</button>
                 <button aria-pressed={libraryScope === 'shared'} onClick={() => setLibraryScope('shared')}>Shared collections</button></div>
               {libraryScope === 'shared' ? <Collections key={cloud.account?.id ?? 'local'} account={cloud.account} topics={data.topics}
-                projects={data.projects} onConnect={() => navigate('You')} onSync={() => cloud.sync()}
+                projects={data.projects} onConnect={() => { navigate('You'); setOpenStorage(true); }} onSync={() => cloud.sync()}
                 publications={data.publications} publishing={cloud.syncing}
                 onCancelPublication={id => void run(() => removePublication(id))}
                 onRetryPublication={item => void run(async () => {
@@ -543,7 +628,9 @@ function App() {
                 })}
                 onImport={() => file.current?.click()} onExport={saveCollection}
                 onInstalled={project => { refresh(); setProjectId(project.id); setPackId(''); setLibraryScope('projects'); if (cloud.account) void cloud.sync().catch(() => {}); }}/>
-                : <>{data.projects.map(project => { const topics = data.topics.filter(topic => topic.projectId === project.id);
+                : <><button className="row saved-library-row" onClick={() => setStudyLibrary('saved')}>
+                  <BookmarkIcon size={18}/><span><strong>Saved for later</strong>{!!data.bookmarks.length && <small>{plural(data.bookmarks.length, 'item')}</small>}</span><ChevronRight size={18}/>
+                </button>{data.projects.map(project => { const topics = data.topics.filter(topic => topic.projectId === project.id);
                   return <button className="project-card" key={project.id} onClick={() => setProjectId(project.id)}>
                     <span className="section-head"><span className="project-title"><i className="status-dot"/><strong>{project.title}</strong></span><ChevronRight size={17}/></span>
                     <small>{plural(new Set(topics.map(topic => topic.subject)).size, 'subject')} · {plural(topics.length, 'pack')} · {plural(sectionCount(topics), 'subtopic')}</small>
@@ -587,9 +674,18 @@ function App() {
           </>}
           {tab === 'You' && <>
             <header className="top"><h1>You</h1></header>
-            <ServerSettings account={cloud.account} status={cloud.status} syncing={cloud.syncing} startExpanded={onboardingConnect}
+            <ServerSettings account={cloud.account} status={cloud.status} syncing={cloud.syncing} startOpen={openStorage}
               onConnect={connect} onDisconnect={disconnect} onSync={() => { void cloud.sync().catch(() => {}); }}/>
             {cloud.account && <AccountProfile key={`${cloud.account.server}/${cloud.account.id}`} account={cloud.account} onUpdate={cloud.replaceIdentity}/>}
+            <ReminderSettings startOpen={openReminders}/>
+            {nativeStudyAvailable && <section className="setting"><h2 className="kicker">Haptic feedback</h2>
+              <div className="haptic-controls"><div className="segmented" aria-label="Haptic feedback">
+                <button aria-pressed={data.settings.haptics === false} onClick={() => void run(() => saveSettings({ ...data.settings, haptics: false }))}>Off</button>
+                <button aria-pressed={data.settings.haptics !== false} onClick={() => void run(async () => {
+                  await saveSettings({ ...data.settings, haptics: true }); haptic(true, 'acknowledge');
+                })}>Subtle</button></div>
+                <button className="plain" disabled={data.settings.haptics === false} onClick={() => haptic(true, 'acknowledge')}>Try it</button>
+              </div></section>}
             <section className="setting"><h2 className="kicker">Appearance</h2><div className="segmented">{(['system','light','dark'] as const).map(theme =>
               <button key={theme} aria-pressed={theme === data.settings.theme} onClick={() => void run(() => saveSettings({ ...data.settings, theme }))}>{theme}</button>)}</div>
               <label className="field">Reading size · {data.settings.textSize}px <input type="range" min="15" max="23" value={data.settings.textSize} onChange={event => {
@@ -603,6 +699,11 @@ function App() {
           </>}
         </main>
       </div>}
+    {studyLibrary && <StudyLibrary mode={studyLibrary} topics={data.topics} projects={data.projects} bookmarks={data.bookmarks} revisions={data.revisions}
+      onClose={() => { setStudyLibrary(undefined); setBookmarkNote(undefined); }} bookmarkFor={bookmarkFor} status={errorToast || bookmarkToast}
+      onRemove={mark => changeBookmark(mark, false)} onQuiz={(topic, question) => {
+        if (begin(topic, question.subtopic_id, false, [], 'focus', question.id)) { setStudyLibrary(undefined); setBookmarkNote(undefined); }
+      }}/>}
     <input ref={file} type="file" aria-label="Select a study pack" accept=".zip,.study-pack,application/vnd.revisit.study-pack,application/zip,application/octet-stream" hidden onChange={importFile}/>
     <input ref={backupFile} type="file" aria-label="Select a backup" accept=".json,application/json" hidden onChange={restoreBackup}/>
     {practiceSetup && <PracticeSetup mode={practiceSetup.mode} topics={data.topics} projects={data.projects}

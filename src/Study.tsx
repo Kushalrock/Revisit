@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronRight, PanelTop, X } from 'lucide-react';
+import { ArrowRight, Bookmark as BookmarkIcon, ChevronRight, PanelTop, X } from 'lucide-react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { allQuestions, answerKey, findBlock, type Block, type Rating, type Session, type StudyPack } from './model';
@@ -9,8 +9,14 @@ export function StageStrip({ phases, active }: { phases: string[]; active: strin
     <span key={phase} className={phase === active ? 'active' : phases.indexOf(phase) < phases.indexOf(active) ? 'stage-done' : ''}>{phase}</span>)}</div>;
 }
 
-export function LessonBlock({ block, pack, reveal = false, numbered = false }: { block: Block; pack: StudyPack; reveal?: boolean; numbered?: boolean }) {
-  const [shown, setShown] = useState(reveal ? Infinity : 0);
+export type BlockBookmark = { saved: (step?: number) => boolean; toggle: (step?: number) => void };
+
+export function LessonBlock({ block, pack, reveal = false, numbered = false, bookmark, focusStep }: {
+  block: Block; pack: StudyPack; reveal?: boolean; numbered?: boolean; bookmark?: BlockBookmark; focusStep?: number;
+}) {
+  const [shown, setShown] = useState(reveal ? Infinity : focusStep === undefined ? 0 : focusStep + 1);
+  const saveBlock = (label: string) => bookmark && <button className="icon-button save-mark" type="button"
+    aria-label={`Save ${label}`} aria-pressed={bookmark.saved()} onClick={() => bookmark.toggle()}><BookmarkIcon size={17}/></button>;
   switch (block.type) {
     case 'text': return <p className="prose">{block.text}</p>;
     case 'pitfall': return <aside className="notice revisit"><span className="kicker">Common mistake</span><p>{block.text}</p></aside>;
@@ -19,14 +25,14 @@ export function LessonBlock({ block, pack, reveal = false, numbered = false }: {
       try {
         math = katex.renderToString(block.latex, { displayMode: true, trust: false, throwOnError: true, output: 'mathml' });
       } catch { /* preserve the source if a renderer command is unsupported */ }
-      return <figure className="equation"><figcaption>{block.label}</figcaption>{math
+      return <figure className="equation"><figcaption className="bookmark-heading">{block.label}{saveBlock('formula')}</figcaption>{math
         ? <div dangerouslySetInnerHTML={{ __html: math }}/>
         : <code>{block.latex}</code>}</figure>;
     }
     case 'table': return <div className="table-wrap"><table><caption>{block.caption}</caption><thead><tr>{block.columns.map((column, index) =>
       <th key={index} scope="col">{column}</th>)}</tr></thead><tbody>{block.rows.map((row, index) =>
       <tr key={index}>{row.map((cell, key) => <td key={key}>{cell ?? '—'}</td>)}</tr>)}</tbody></table></div>;
-    case 'image': return <figure className="exhibit-image"><img src={pack.assets[block.path]} alt={block.alt}/><figcaption>{block.caption}</figcaption></figure>;
+    case 'image': return <figure className="exhibit-image"><img src={pack.assets[block.path]} alt={block.alt}/><figcaption className="bookmark-heading">{block.caption}{saveBlock('chart')}</figcaption></figure>;
     case 'worked_example': return <section className="worked"><p className={`prose ${numbered ? 'worked-prompt' : ''}`}>{block.prompt}</p>
       {numbered && (() => {
         const section = pack.manifest.subtopics.find(item => item.blocks.some(candidate => candidate.id === block.id));
@@ -34,7 +40,10 @@ export function LessonBlock({ block, pack, reveal = false, numbered = false }: {
         return previous?.type === 'table' && <div className="worked-input"><LessonBlock block={previous} pack={pack}/></div>;
       })()}
       <ol className="worked-steps">{block.steps.slice(0, shown).map((step, index) =>
-        <li key={index} className={reveal ? 'highlight' : ''}><span aria-hidden="true" className="step-number">{index+1}</span><span>{step}</span></li>)}</ol>
+        <li key={index} data-saved-step={focusStep === index || undefined} className={reveal || focusStep === index ? 'highlight' : ''}><span aria-hidden="true" className="step-number">{index+1}</span><div>{step}
+          {bookmark && <button className="plain save-mark step-save" type="button" aria-label={`Save step ${index + 1}`}
+            aria-pressed={bookmark.saved(index)} onClick={() => bookmark.toggle(index)}><BookmarkIcon size={15}/>{bookmark.saved(index) ? 'Saved' : 'Save this step'}</button>}
+        </div></li>)}</ol>
       {shown < block.steps.length
         ? <div className="worked-reveal"><span className="step-number placeholder" aria-hidden="true">{shown+1}</span>
           <div><p>Work out the next step before you look.</p><button className="outline" onClick={() => setShown(shown + 1)}>Reveal {shown ? 'next step' : 'first step'}</button></div></div>
@@ -42,9 +51,9 @@ export function LessonBlock({ block, pack, reveal = false, numbered = false }: {
   }
 }
 
-function Exhibit({ block, pack }: { block: Block; pack: StudyPack }) {
+function Exhibit({ block, pack, bookmark }: { block: Block; pack: StudyPack; bookmark?: BlockBookmark }) {
   if (block.type !== 'table' || block.columns.length < 2 || block.columns.length > 3 || block.rows.length > 9) {
-    return <LessonBlock block={block} pack={pack}/>;
+    return <LessonBlock block={block} pack={pack} bookmark={bookmark}/>;
   }
   return <dl className="vignette-inputs" aria-label={block.caption}>{block.rows.map(([label, value, unit], index) =>
     <div key={index}><dt>{label}</dt><dd>{value}{unit != null && unit !== '' && <> <small>{unit}</small></>}</dd></div>
@@ -54,10 +63,11 @@ function Exhibit({ block, pack }: { block: Block; pack: StudyPack }) {
 type Props = {
   session: Session; pack: StudyPack; saving: boolean;
   onLeave: () => void; onNext: () => void;
+  bookmarkFor: (pack: StudyPack, block: Block) => BlockBookmark;
   onRate: (itemId: string, subtopicId: string, kind: 'recall' | 'question', rating: Rating, answer: string) => void;
 };
 
-export function Study({ session, pack, onLeave, onNext, onRate, saving }: Props) {
+export function Study({ session, pack, onLeave, onNext, onRate, saving, bookmarkFor }: Props) {
   const step = session.steps[session.index];
   const [revealed, setRevealed] = useState(false);
   const [typed, setTyped] = useState(false);
@@ -122,7 +132,7 @@ export function Study({ session, pack, onLeave, onNext, onRate, saving }: Props)
             <p className="prose">{quiz.vignette.setup}</p>
           </div>
           <div className="vignette-exhibits">{exhibitBlocks.map(block => <div key={block.id} className={exhibitTab === block.id ? 'exhibit-current' : 'exhibit-inactive'}>
-            <Exhibit block={block} pack={pack}/>
+            <Exhibit block={block} pack={pack} bookmark={bookmarkFor(pack, block)}/>
           </div>)}</div>
         </div>}
       </aside>}
@@ -136,7 +146,7 @@ export function Study({ session, pack, onLeave, onNext, onRate, saving }: Props)
           {step.phase === 'Explain' && <h1>{subtopic.title}</h1>}
           {step.ids.map(id => {
             const block = findBlock(pack.manifest, id);
-            return block && <LessonBlock key={id} block={block} pack={pack} numbered={step.phase === 'Example'}/>;
+            return block && <LessonBlock key={id} block={block} pack={pack} numbered={step.phase === 'Example'} bookmark={bookmarkFor(pack, block)}/>;
           })}
         </>}
         {recall && <>
@@ -171,7 +181,7 @@ export function Study({ session, pack, onLeave, onNext, onRate, saving }: Props)
     </footer>}
     {source && <div className="scrim" onClick={() => setSource(undefined)}><section className="feedback-sheet" role="dialog" aria-modal="true" aria-label="Linked explanation" onClick={event => event.stopPropagation()}>
       <div className="section-head"><h2>Linked explanation</h2><button autoFocus className="icon-button" aria-label="Close linked explanation" onClick={() => setSource(undefined)}><X size={21}/></button></div>
-      <LessonBlock block={source} pack={pack} reveal/>
+      <LessonBlock block={source} pack={pack} reveal bookmark={bookmarkFor(pack, source)}/>
     </section></div>}
   </div>;
 }

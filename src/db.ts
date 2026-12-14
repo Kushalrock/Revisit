@@ -1,8 +1,8 @@
-import type { CollectionEntry, Placement, Project, Result, Session, StudyPack, Topic } from './model';
+import type { Bookmark, CollectionEntry, Placement, Project, Result, Session, StudyPack, Topic } from './model';
 import type { Override } from './design';
 
 type StoredPack = { id: string; pack: StudyPack };
-type Settings = { id: 'preferences'; theme: 'system' | 'light' | 'dark'; textSize: number; mastery?: Record<string, Override>; setupComplete?: boolean };
+type Settings = { id: 'preferences'; theme: 'system' | 'light' | 'dark'; textSize: number; mastery?: Record<string, Override>; setupComplete?: boolean; haptics?: boolean; reminderPromptSeen?: boolean };
 export type EntityStore = 'packs' | 'projects' | 'placements' | 'events' | 'sessions';
 export type SyncRecord = { key: string; stamp: string; payload: string };
 export type PendingPublication = {
@@ -12,7 +12,7 @@ type Entity = { id: string };
 type Version = { id: string; stamp: string };
 export const preferences: Settings = { id: 'preferences', theme: 'system', textSize: 17 };
 export const entityStores: EntityStore[] = ['packs', 'projects', 'placements', 'events', 'sessions'];
-const names = [...entityStores, 'settings', 'versions', 'publications'];
+const names = [...entityStores, 'settings', 'versions', 'publications', 'bookmarks'];
 const opened = new Map<string, Promise<IDBDatabase>>();
 const nonce = [...crypto.getRandomValues(new Uint8Array(8))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 const UPDATE = 'revisit-local-change';
@@ -28,7 +28,7 @@ function database(name = workspace) {
   const existing = opened.get(name);
   if (existing) return existing;
   const opening = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(name, 3);
+    const request = indexedDB.open(name, 4);
     request.onupgradeneeded = () => {
       for (const store of names) {
         if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store, { keyPath: 'id' });
@@ -80,18 +80,25 @@ async function update(names: string[], action: (tx: IDBTransaction) => void, spa
 
 export async function library() {
   const space = workspace;
-  const [packs, placements, projects, events, sessions, settings, publications] = await Promise.all([
+  const [packs, placements, projects, events, sessions, settings, publications, bookmarks] = await Promise.all([
     getAll<StoredPack>('packs', space), getAll<Placement>('placements', space), getAll<Project>('projects', space),
     getAll<Result>('events', space), getAll<{ id: 'active'; session: Session }>('sessions', space), getAll<Settings>('settings', space),
-    pendingPublications(space),
+    pendingPublications(space), getAll<Bookmark>('bookmarks', space),
   ]);
   const revisions = new Map(packs.map(row => [row.id, row.pack]));
   const topics = placements.flatMap(placement => {
     const pack = revisions.get(`${placement.id}/${placement.revision}`);
     return pack ? [{ ...placement, ...pack }] : [];
   });
-  return { topics, revisions, projects, events, publications, session: sessions.at(0)?.session ?? null, settings: settings.at(0) ?? preferences };
+  return { topics, revisions, projects, events, publications, bookmarks, session: sessions.at(0)?.session ?? null, settings: settings.at(0) ?? preferences };
 }
+
+export const storeBookmark = (bookmark: Bookmark, save: boolean, space = workspace) =>
+  update(['bookmarks'], tx => {
+    const table = tx.objectStore('bookmarks');
+    if (save) table.put(bookmark);
+    else table.delete(bookmark.id);
+  }, space);
 
 export const pendingPublications = (space = workspace) => getAll<PendingPublication>('publications', space);
 export const removePublication = (id: string, space = workspace) =>
@@ -101,6 +108,11 @@ export const savePublication = (item: PendingPublication, space = workspace) =>
 
 export const saveProject = (project: Project) => update(['projects', 'versions'], tx => write(tx, 'projects', project));
 export const saveSettings = (settings: Settings) => update(['settings'], tx => tx.objectStore('settings').put(settings));
+export const completeSetup = (space = workspace) => update(['settings'], tx => {
+  const table = tx.objectStore('settings');
+  const request = table.get(preferences.id);
+  request.onsuccess = () => table.put({ ...(request.result ?? preferences), setupComplete: true });
+}, space);
 
 export function installPacks(entries: CollectionEntry[], project: Project, keepPlacements = false, publication?: PendingPublication) {
   return update(['projects', 'packs', 'placements', 'versions', 'publications'], tx => {
