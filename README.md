@@ -2,44 +2,17 @@
 
 Revisit is an offline-first revision app for Web and Android. Organize study packs into projects and subjects, then revise each subtopic with explanations, worked examples, recall, and questions. Start with a library on your device, or connect to a self-hosted Revisit server for sync and sharing.
 
-## Install on Android
+## Use Revisit
 
-Download the signed APK from the [latest GitHub release](https://github.com/Kushalrock/Revisit/releases/latest) and open it on your Android device. Revisit accepts study pack and collection ZIPs through its file picker or the Android share menu.
+1. Download and install the signed APK from the [latest GitHub release](https://github.com/Kushalrock/Revisit/releases/latest).
+2. Choose **On this device** to study offline without an account. If you have a Revisit server, choose **Connect a server** and enter its HTTPS address to sync and share collections.
+3. Import a study pack or collection ZIP from **Library** or the Android share menu.
 
-If you're switching from an earlier debug APK, sync your library or verify a backup before uninstalling it. See the [Android signing guide](docs/android-signing.md) for details.
-
-## Start the Web build
-
-Node.js 22 is the development baseline.
-
-```sh
-npm ci
-npm run dev
-```
-
-For a production Web build:
-
-```sh
-npm run build
-npm run preview
-```
-
-The preview serves `dist/` on `http://127.0.0.1:4173`. When `dist/` has already been built, `node scripts/serve.mjs` starts the preview without installing dependencies. Serve at the origin root over HTTPS for a hosted installable Web app. The service worker needs a secure origin or localhost.
-
-## Build Android from source
-
-Use Node.js 22, JDK 21, and Android SDK Platform 35. Capacitor packages the same production Web assets that the browser uses. From the project root:
-
-```powershell
-npm ci
-npm run android:sync
-Set-Location android
-.\gradlew.bat :app:assembleDebug
-```
-
-The development APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it with Android Studio or `adb install -r app-debug.apk`. Maintainers can follow the [Android signing guide](docs/android-signing.md) to build a signed release from source.
+If you're switching from an earlier debug APK, sync your library or verify a backup before uninstalling it.
 
 ## Self-host with Docker
+
+To use Revisit in a browser, open the address of a running Revisit server. You can run the Web app and sync service on your own server with Docker. From the repository directory:
 
 ```sh
 docker compose up --build -d
