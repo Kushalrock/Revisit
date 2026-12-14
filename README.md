@@ -2,6 +2,12 @@
 
 Revisit is an offline-first revision app for Web and Android. Organize study packs into projects and subjects, then revise each subtopic with explanations, worked examples, recall, and questions. Start with a library on your device, or connect to a self-hosted Revisit server for sync and sharing.
 
+## Install on Android
+
+Download the signed APK from the [latest GitHub release](https://github.com/Kushalrock/Revisit/releases/latest) and open it on your Android device. Revisit accepts study pack and collection ZIPs through its file picker or the Android share menu.
+
+If you're switching from an earlier debug APK, sync your library or verify a backup before uninstalling it. See the [Android signing guide](docs/android-signing.md) for details.
+
 ## Start the Web build
 
 Node.js 22 is the development baseline.
@@ -20,7 +26,7 @@ npm run preview
 
 The preview serves `dist/` on `http://127.0.0.1:4173`. When `dist/` has already been built, `node scripts/serve.mjs` starts the preview without installing dependencies. Serve at the origin root over HTTPS for a hosted installable Web app. The service worker needs a secure origin or localhost.
 
-## Build and install Android
+## Build Android from source
 
 Use Node.js 22, JDK 21, and Android SDK Platform 35. Capacitor packages the same production Web assets that the browser uses. From the project root:
 
@@ -31,9 +37,7 @@ Set-Location android
 .\gradlew.bat :app:assembleDebug
 ```
 
-The APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. It is debug-signed for sideloading. Use Android Studio or `adb install -r app-debug.apk` to install it. For a store release, build with your own release signing credentials. Android accepts ZIP files in its file picker and file sharing menu.
-
-GitHub Actions builds a debug APK for routine checks. To make a signed build, run **Android APK** from `main` with the release option enabled. Download the resulting APK from that run's **Artifacts** section. See the [Android signing guide](docs/android-signing.md) for setup and installation.
+The development APK is at `android/app/build/outputs/apk/debug/app-debug.apk`. Install it with Android Studio or `adb install -r app-debug.apk`. Maintainers can follow the [Android signing guide](docs/android-signing.md) to build a signed release from source.
 
 ## Self-host with Docker
 
